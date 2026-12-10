@@ -1,4 +1,4 @@
-name: Inspect and Extract Tiba2
+name: Auto Extract Any Archive
 on:
   workflow_dispatch:
 
@@ -6,40 +6,39 @@ permissions:
   contents: write
 
 jobs:
-  extract_tiba2:
+  extract_all:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find Tiba2 files and inspect type
+      - name: Install extractors (7z, unrar)
         run: |
-          ls -la
-          find . -maxdepth 3 -iname "*tiba2*" -exec file {} +
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full unrar file
 
-      - name: Extract archive if found
+      - name: List all files and detect archives
         run: |
-          mkdir -p extracted_tiba2
-          FOUND=0
-          for f in Tiba2 tiba2 Tiba2.zip tiba2.zip; do
-            if [ -f "$f" ]; then
-              FOUND=1
-              echo "Processing $f..."
-              file "$f"
-              if unzip -o "$f" -d extracted_tiba2; then
-                rm "$f"
-              elif 7z x -y -oextracted_tiba2 "$f"; then
-                rm "$f"
-              elif tar -xf "$f" -C extracted_tiba2; then
-                rm "$f"
-              else
-                echo "Could not auto-extract $f with unzip, 7z, or tar"
-                exit 1
-              fi
+          echo "=== Repository files ==="
+          find . -maxdepth 3 -not -path '*/.*' -exec ls -lh {} +
+          echo "=== File types ==="
+          find . -maxdepth 3 -type f -not -path '*/.*' -exec file {} +
+
+      - name: Extract detected archives
+        run: |
+          mkdir -p extracted_files
+          EXTRACTED=0
+          while IFS= read -r -d '' f; do
+            TYPE=$(file -b "$f")
+            echo "Checking: $f -> $TYPE"
+            if echo "$TYPE" | grep -qiE "Zip archive|7-zip archive|RAR archive|gzip compressed|bzip2 compressed|XZ compressed|POSIX tar archive"; then
+              7z x -y -oextracted_files "$f" && rm "$f"
+              EXTRACTED=1
             fi
-          done
-          if [ "$FOUND" -eq 0 ]; then
-            echo "No Tiba2 file matched exact candidates. Check find output above."
+          done < <(find . -maxdepth 3 -type f -not -path '*/.*' -print0)
+
+          if [ "$EXTRACTED" -eq 0 ]; then
+            echo "No archive files detected. Check 'File types' step above."
             exit 1
           fi
 
@@ -51,6 +50,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Extract Tiba2 archive"
+            git commit -m "Extract archive contents"
             git push
           fi
