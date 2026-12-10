@@ -1,4 +1,4 @@
-name: Unzip File in Repo
+name: Inspect and Extract Tiba2
 on:
   workflow_dispatch:
 
@@ -6,17 +6,42 @@ permissions:
   contents: write
 
 jobs:
-  extract:
+  extract_tiba2:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract tiba.zip
+      - name: Find Tiba2 files and inspect type
         run: |
-          mkdir -p extracted_tiba
-          unzip -o tiba.zip -d extracted_tiba
-          rm tiba.zip
+          ls -la
+          find . -maxdepth 3 -iname "*tiba2*" -exec file {} +
+
+      - name: Extract archive if found
+        run: |
+          mkdir -p extracted_tiba2
+          FOUND=0
+          for f in Tiba2 tiba2 Tiba2.zip tiba2.zip; do
+            if [ -f "$f" ]; then
+              FOUND=1
+              echo "Processing $f..."
+              file "$f"
+              if unzip -o "$f" -d extracted_tiba2; then
+                rm "$f"
+              elif 7z x -y -oextracted_tiba2 "$f"; then
+                rm "$f"
+              elif tar -xf "$f" -C extracted_tiba2; then
+                rm "$f"
+              else
+                echo "Could not auto-extract $f with unzip, 7z, or tar"
+                exit 1
+              fi
+            fi
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No Tiba2 file matched exact candidates. Check find output above."
+            exit 1
+          fi
 
       - name: Commit and push extracted files
         run: |
@@ -26,7 +51,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Extract tiba.zip"
+            git commit -m "Extract Tiba2 archive"
             git push
           fi
-
