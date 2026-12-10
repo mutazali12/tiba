@@ -1,1 +1,32 @@
+name: Unzip File in Repo
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract tiba.zip
+        run: |
+          mkdir -p extracted_tiba
+          unzip -o tiba.zip -d extracted_tiba
+          rm tiba.zip
+
+      - name: Commit and push extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Extract tiba.zip"
+            git push
+          fi
 
